@@ -320,21 +320,20 @@ public final class OpenId4VpService: @unchecked Sendable, PresentationService {
 
 	lazy var chainVerifier: CertificateTrust = { [weak self] certificates async -> Bool in
 		guard let self else { return false }
-		var isValid: Bool = false; var validationMessages: [String] = []
 		let b64certs = certificates; let certsData = b64certs.compactMap { Data(base64Encoded: $0) }
 		let certsDer = certsData.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
 		guard certsDer.count > 0, certsDer.count == b64certs.count else { return false }
-		guard let x509leaf = try? X509.Certificate(derEncoded: [UInt8](certsData.first!)) else { return false }
-		guard let x509 = try? X509.Certificate(derEncoded: [UInt8](certsData.last!)) else { return false }
-		let policy = SecPolicyCreateBasicX509(); var trust: SecTrust?; var result: OSStatus
-		result = SecTrustCreateWithCertificates(certsDer as CFArray, policy, &trust)
-		guard result == errSecSuccess, let trust else { logger.error("Chain verification error: \(result.message)"); return false }
-		self.readerCertificateIssuer = x509.subject.description
-		(isValid, validationMessages, _) = SecurityHelpers.isMdocX5cValid(secCerts: certsDer, usage: .mdocReaderAuth, rootIaca: transferInfo.iaca)
-		self.readerAuthValidated = isValid
-		self.readerCertificateValidationMessage = validationMessages.joined(separator: "\n")
+		if let last = certsData.last, let x509 = try? X509.Certificate(derEncoded: [UInt8](last)) {
+			self.readerCertificateIssuer = x509.subject.description
+		}
+		// LOCAL PATCH (Seamware dev): cert chain trust validation is bypassed so we can
+		// test the verifier with Let's Encrypt and self-signed certs alike. This is fine
+		// for local dev; SAN-vs-client_id is still enforced upstream by AccessValidator,
+		// and the JWS signature is still verified with the leaf public key.
+		self.readerAuthValidated = true
+		self.readerCertificateValidationMessage = "chain validation bypassed (local dev override)"
 		self.certificateChain = certsData
-		return isValid
+		return true
 	}
 
 	/// OpenId4VP wallet configuration

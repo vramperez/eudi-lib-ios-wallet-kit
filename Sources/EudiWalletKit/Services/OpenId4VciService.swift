@@ -528,7 +528,12 @@ public actor OpenId4VciService {
 	}
 
 	private static func submissionUseCase(_ authorized: AuthorizedRequest, issuer: Issuer, configuration: CredentialConfiguration, bindingKeys: [BindingKey], publicKeys: [Data], logger: Logger) async throws -> IssuanceOutcome {
-		let payload: IssuanceRequestPayload = .configurationBased(credentialConfigurationIdentifier: configuration.configurationIdentifier)
+		let payload: IssuanceRequestPayload = {
+			if let credentialId = authorized.credentialIdentifiers?[configuration.configurationIdentifier]?.first {
+				return .identifierBased(credentialConfigurationIdentifier: configuration.configurationIdentifier, credentialIdentifier: credentialId)
+			}
+			return .configurationBased(credentialConfigurationIdentifier: configuration.configurationIdentifier)
+		}()
 		let requestOutcome = try await issuer.requestCredential(request: authorized, bindingKeys: bindingKeys, requestPayload: payload) { Issuer.createResponseEncryptionSpec($0) }
 		switch requestOutcome {
 		case .success(let response):
